@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voice Commerce – Daily Accessories</title>
+<style>
+:root{
+  --bg:#f7f9fc;
+  --card:#fff;
+  --text:#1f2937;
+  --muted:#6b7280;
+  --brand:#2563eb;
+  --accent:#10b981;
+  --shadow:0 10px 24px rgba(0,0,0,.08);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,Arial,sans-serif}
+header{position:sticky;top:0;background:#ffffffcc;backdrop-filter:saturate(1.5) blur(8px);border-bottom:1px solid #eef2f7;z-index:50}
+.wrap{max-width:1200px;margin:0 auto;padding:16px 20px;display:flex;align-items:center;gap:12px}
+h1{font-size:20px;margin:0}
+.container{max-width:1200px;margin:18px auto;display:grid;grid-template-columns:280px 1fr;gap:20px;padding:0 20px}
+aside{position:sticky;top:72px;align-self:start;background:var(--card);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
+.panel{margin-bottom:18px}
+.panel h3{margin:0 0 10px;font-size:16px}
+.list{display:grid;gap:8px}
+.list label{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:12px;cursor:pointer;background:#fff}
+.list input{accent-color:var(--brand)}
+.hint{color:var(--muted);font-size:13px;margin-top:6px}
+main{min-height:60vh}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.card{background:var(--card);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;transition:transform .2s ease}
+.card:hover{transform:translateY(-4px)}
+.thumb{height:160px;width:100%;display:grid;place-items:center;font-weight:700}
+.thumb span{background:#ffffffbf;padding:6px 10px;border-radius:10px;border:1px solid #e5e7eb}
+.info{padding:12px 14px}
+.title{margin:0 0 6px;font-size:16px}
+.meta{margin:0;color:var(--muted);font-size:13px}
+.price{margin-top:8px;font-weight:700;color:var(--accent)}
+.toolbar{display:flex;align-items:center;gap:10px;margin:0 20px 12px 20px;max-width:1200px}
+.badge{padding:6px 10px;border-radius:999px;background:#eef2ff;color:#3730a3;font-weight:600;font-size:12px}
+.small{font-size:12px;color:var(--muted)}
+.visually-hidden{position:absolute!important;clip:rect(1px,1px,1px,1px);clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap;border:0;padding:0;margin:-1px}
+#overlay{
+  position:fixed;top:0;left:0;width:100%;height:100%;background:#00000088;display:flex;align-items:center;justify-content:center;color:#fff;font-size:24px;z-index:9999;cursor:pointer;text-align:center;padding:20px;
+}
+</style>
+</head>
+<body>
+
+<div id="overlay">Click anywhere to start Voice Commerce</div>
+
+<header>
+  <div class="wrap">
+    <h1>🛒 Voice Commerce – Daily Accessories</h1>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="badge" id="modeBadge">Mode: Preparing…</div>
+  <div class="small" id="statusText" aria-live="polite"></div>
+</div>
+
+<div class="container">
+  <aside>
+    <div class="panel" id="categoryPanel">
+      <h3>Product Category</h3>
+      <div class="list" id="categoryList"></div>
+      <div class="hint">Click a category, or say it in voice mode.</div>
+    </div>
+
+    <div class="panel" id="detailPanel" style="display:none">
+      <h3 id="detailTitle">Options</h3>
+      <div class="list" id="detailList"></div>
+      <div class="hint">Pick one, or say "Brand + quantity".</div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="productGrid" class="grid"></div>
+  </main>
+</div>
+
+<div class="visually-hidden" aria-live="polite" id="live"></div>
+
+<script>
+/* --------------------- DATA --------------------- */
+const DATA = {
+  "Shampoo":[{brand:"Dove",qty:"500 ml",price:200,img:"#e3f2fd"},{brand:"Sunsilk",qty:"500 ml",price:300,img:"#fee2e2"},{brand:"Jonson",qty:"500 ml",price:350,img:"#ecfdf5"}],
+  "Soap":[{brand:"Lifebuoy",qty:"100 ml",price:20,img:"#fff7ed"},{brand:"Dettol",qty:"100 ml",price:10,img:"#fef2f2"},{brand:"Dove",qty:"100 ml",price:20,img:"#eff6ff"}],
+  "Toothpaste":[{brand:"Pepsodent",qty:"100 ml",price:50,img:"#f1f5f9"},{brand:"Colgate",qty:"100 ml",price:70,img:"#eef2ff"}],
+  "Hair Oil":[{brand:"Parachute",qty:"100 ml",price:80,img:"#ecfeff"},{brand:"Dabur",qty:"100 ml",price:90,img:"#f0fdf4"}],
+  "Face Cream":[{brand:"Ponds",qty:"50 ml",price:60,img:"#f0f9ff"},{brand:"Nivea",qty:"50 ml",price:100,img:"#f5f3ff"}]
+};
+
+function allProducts(){const arr=[];Object.entries(DATA).forEach(([category,items])=>{items.forEach((it,i)=>{arr.push({id:`${category}-${it.brand}-${it.qty}-${i}`,category,brand:it.brand,qty:it.qty,price:it.price,img:it.img});});});return arr;}
+
+/* --------------------- STATE --------------------- */
+const state={products:allProducts(),filtered:[],selectedCategory:null,selectedDetail:null,mode:"pending",phase:"idle"};
+
+/* --------------------- DOM --------------------- */
+const productGrid=document.getElementById('productGrid');
+const categoryList=document.getElementById('categoryList');
+const detailPanel=document.getElementById('detailPanel');
+const detailTitle=document.getElementById('detailTitle');
+const detailList=document.getElementById('detailList');
+const statusText=document.getElementById('statusText');
+const live=document.getElementById('live');
+const modeBadge=document.getElementById('modeBadge');
+const overlay=document.getElementById('overlay');
+
+const categories=Object.keys(DATA);
+
+/* --------------------- RENDER --------------------- */
+function renderCategories(){categoryList.innerHTML=categories.map(c=>`<label><input type="radio" name="category" value="${c}"><span>${c}</span></label>`).join('');categoryList.querySelectorAll('input').forEach(inp=>{inp.addEventListener('change',()=>{chooseCategory(inp.value,{from:"click"});});});}
+function renderDetailOptions(category){const items=DATA[category];detailTitle.textContent=`Options for ${category}`;detailList.innerHTML=items.map(it=>`<label><input type="radio" name="detail" value="${it.brand}|||${it.qty}"><span>${it.brand} — ${it.qty} — ${it.price} Taka</span></label>`).join('');detailPanel.style.display='block';detailList.querySelectorAll('input').forEach(inp=>{inp.addEventListener('change',()=>{const [brand,qty]=inp.value.split("|||");chooseDetail(brand,qty,{from:"click"});});});}
+function renderProductsGrid(items){productGrid.innerHTML=items.map(p=>`<div class="card"><div class="thumb" style="background:${p.img}"><span>${p.category}</span></div><div class="info"><h4 class="title">${p.brand} – ${p.qty}</h4><p class="meta">Brand: ${p.brand} • Qty: ${p.qty}</p><div class="price">${p.price} Taka</div></div></div>`).join('');}
+function applyFilter(){let items=state.products.slice();if(state.selectedCategory) items=items.filter(p=>p.category===state.selectedCategory);if(state.selectedDetail) items=items.filter(p=>p.brand===state.selectedDetail.brand && p.qty===state.selectedDetail.qty);state.filtered=items;renderProductsGrid(items);}
+
+/* --------------------- ACTIONS --------------------- */
+function chooseCategory(category,meta={}){state.selectedCategory=category;state.selectedDetail=null;applyFilter();renderDetailOptions(category);const inp=categoryList.querySelector(`input[value="${CSS.escape(category)}"]`);if(inp) inp.checked=true;if((meta.from==="voice"||meta.from==="click") && state.mode==="voice") voiceCategoryDetailGuide(category);}
+function chooseDetail(brand,qty,meta={}){state.selectedDetail={brand,qty};applyFilter();announce(`Filtered to ${brand} ${qty}.`);if(state.mode==="voice") speak("We are ready to checkout.");}
+
+/* --------------------- UTILS --------------------- */
+function announce(text){statusText.textContent=text;live.textContent=text;}
+function canSpeak(){return'speechSynthesis'in window;}
+function canListen(){return'webkitSpeechRecognition'in window||'SpeechRecognition'in window;}
+function speak(text,gapMs=0){return new Promise(resolve=>{const go=()=>{if(!canSpeak()) return resolve();const u=new SpeechSynthesisUtterance(text);speechSynthesis.speak(u);u.onend=()=>resolve();};if(gapMs>0)setTimeout(go,gapMs);else go();});}
+function speakSeries(linesWithGaps){return linesWithGaps.reduce((p,line)=>p.then(()=>speak(line.text,line.gap||0)),Promise.resolve());}
+
+/* --------------------- VOICE --------------------- */
+let recognition=null;
+function getRecognizer(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR) return null;const r=new SR();r.lang="en-US";r.interimResults=false;r.maxAlternatives=1;r.continuous=false;return r;}
+async function listenLoop(validator,onSuccess,retryPrompt="Sorry, we couldn't understand. Please say it again."){if(!canListen()){announce("Voice recognition not supported");return;}while(true){const heard=await listenOnce();if(!heard){await speak(retryPrompt);continue;}const res=validator(heard);if(res!=null){await(onSuccess&&onSuccess(res));break;}else{await speak(retryPrompt);}}}
+function listenOnce(){return new Promise(resolve=>{const r=getRecognizer();if(!r) return resolve(null);recognition=r;let resolved=false;r.onresult=(e)=>{const text=(e.results[0]?.[0]?.transcript||"").toLowerCase().trim();resolved=true;resolve(text);r.stop();};r.onerror=()=>{if(!resolved){resolved=true;resolve(null);}try{r.stop();}catch(e){}};r.onend=()=>{if(!resolved){resolved=true;resolve(null);}};try{r.start();}catch(e){resolve(null);}});}
+
+/* --------------------- VOICE FLOW --------------------- */
+async function startModeSelection(){state.phase="mode-listen";modeBadge.textContent="Mode: Select…";await speak("Manual mode or Voice Commerce?");announce('Listening for "Manual mode" or "Voice Commerce".');await listenLoop((heard)=>{if(heard.includes("voice")) return "voice";if(heard.includes("manual")) return "manual";return null;},async(mode)=>{state.mode=mode;modeBadge.textContent=`Mode: ${mode==="voice"?"Voice":"Manual"}`;if(mode==="voice"){await voiceIntro();}else{announce("Manual mode enabled. You can click to browse.");}state.phase="idle";});}
+async function voiceIntro(){const lines=[{text:"Welcome to voice commerce"},{text:"Products are",gap:1000}];await speakSeries(lines);for(const c of categories){await speak(c,1000);}await speak("Choose one",1000);announce("Listening for category…");state.phase="cat-listen";await listenLoop((heard)=>{const norm=heard.replace(/\s+/g,'').toLowerCase();for(const c of categories){const k=c.toLowerCase().replace(/\s+/g,'');if(norm.includes(k)) return c;}return null;},async(category)=>{chooseCategory(category,{from:"voice"});state.phase="item-listen";});}
+async function voiceCategoryDetailGuide(category){
+    const items=DATA[category];
+    await speak(`Available options for ${category}`);
+    for(let i=0; i<items.length; i++){
+        const it = items[i];
+        await speak(`Product number ${i+1}. ${it.brand} ${it.qty} ${it.price} taka`, 1000);
+    }
+    await speak("Please say the product number or the full details to select an item.", 1000);
+    announce(`Listening for a product number or details in ${category}.`);
+    
+    await listenLoop((heard) => {
+        const lower = heard.toLowerCase();
+
+        // 1. Check for product number
+        const numberMatch = lower.match(/(?:product|number)\s*(\d+)/);
+        if (numberMatch && numberMatch[1]) {
+            const num = parseInt(numberMatch[1], 10);
+            if (num > 0 && num <= items.length) {
+                const item = items[num - 1];
+                return { brand: item.brand, qty: item.qty };
+            }
+        }
+
+        // 2. Check for brand and quantity
+        for (const it of items) {
+            const b = it.brand.toLowerCase();
+            const q = it.qty.toLowerCase();
+            if (lower.includes(b) && lower.includes(q)) {
+                return { brand: it.brand, qty: it.qty };
+            }
+        }
+        
+        return null;
+    }, async ({ brand, qty }) => {
+        chooseDetail(brand, qty, { from: "voice" });
+    });
+}
+
+/* --------------------- INIT --------------------- */
+function renderAll(){renderCategories();applyFilter();}
+renderAll();
+
+/* --------------------- START FLOW ON OVERLAY CLICK --------------------- */
+overlay.addEventListener('click',async ()=>{
+  overlay.style.display = 'none';
+
+  // Check if permission is already granted.
+  navigator.permissions.query({ name: 'microphone' }).then(async (result) => {
+    if (result.state === 'granted') {
+      // Permission is granted, start the flow directly.
+      if (canSpeak()) {
+        speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+      }
+      startModeSelection();
+    } else {
+      // Permission is not granted, request it.
+      announce("Please click 'Allow' on the microphone permission prompt to enable voice commands.");
+      try {
+        await navigator.mediaDevices.getUserMedia({ audio: true });
+        // Permission granted, proceed with the flow.
+        if (canSpeak()) {
+          speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+        }
+        startModeSelection();
+      } catch (err) {
+        announce("Microphone permission denied. Please enable it in your browser settings to use voice mode.");
+        modeBadge.textContent = "Mode: Manual";
+      }
+    }
+  }).catch(() => {
+    // Fallback if permissions API is not supported.
+    announce("Microphone not supported on this device. Using manual mode.");
+    modeBadge.textContent = "Mode: Manual";
+  });
+});
+</script>
+</body>
+</html>
